@@ -1,0 +1,750 @@
+t<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System Resource Monitor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            canvas: '#0b0f19',
+            card: '#111827',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0b0f19;
+      color: #e5e7eb;
+      font-family: 'Inter', sans-serif;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sys-card {
+      background-color: #111827;
+      border: 1px solid #1f2937;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+    }
+
+    .sys-card:hover {
+      border-color: rgba(34, 211, 238, 0.35);
+    }
+
+    .ring-progress {
+      transition: stroke-dashoffset 0.65s cubic-bezier(0.4, 0, 0.2, 1);
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+
+    .bar-fill {
+      transition: width 0.65s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+  </style>
+</head>
+
+<body class="min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+  <!-- Subtle dot grid background -->
+  <div class="fixed inset-0 pointer-events-none opacity-[0.14]"
+    style="background-image: radial-gradient(#334155 1px, transparent 1px); background-size: 24px 24px;"></div>
+
+  <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    <!-- Toast Notification -->
+    <div id="toast"
+      class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-xl bg-gray-900 border border-cyan-500/40 text-sm font-medium text-gray-100 shadow-2xl">
+      <span id="toast-dot" class="w-2 h-2 rounded-full bg-cyan-400"></span>
+      <span id="toast-message">Action completed</span>
+    </div>
+
+    <!-- Error Banner -->
+    <div id="error-banner"
+      class="hidden mb-6 rounded-xl bg-rose-950/60 border border-rose-500/40 px-4 py-3 text-sm text-rose-200 flex items-center gap-3">
+      <svg class="w-5 h-5 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+        stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round"
+          d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+      </svg>
+      <span id="error-banner-text" class="font-mono text-xs sm:text-sm"></span>
+    </div>
+
+    <!-- 1. Header -->
+    <header
+      class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-6 mb-6 border-b border-gray-800">
+      <div class="flex items-start sm:items-center gap-3.5">
+        <div
+          class="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/20 to-indigo-500/20 border border-cyan-500/30 flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h1 id="hdr-computer-name" class="text-xl sm:text-2xl font-bold tracking-tight text-white font-mono">--</h1>
+            <span id="hdr-os-badge"
+              class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+              --
+            </span>
+          </div>
+          <p class="text-xs text-gray-400 mt-1.5 flex flex-wrap items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+              stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>Snapshot CollectedAt:</span>
+            <span id="hdr-collected-at"
+              class="font-mono text-gray-300 cursor-help border-b border-dashed border-gray-600" title="">--</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Action Button -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <a href="controlpc://now" id="btn-fetch-details" type="button"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 disabled:cursor-not-allowed text-gray-950 transition cursor-pointer">
+          <svg id="btn-icon" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span id="btn-label">Get Computer Details</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- 2. Top KPI Summary Row (4 Cards) -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <!-- KPI: CPU -->
+      <div class="sys-card rounded-2xl p-5 transition">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">CPU</span>
+          <span
+            class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 font-mono"
+            id="kpi-cpu-clock">-- MHz</span>
+        </div>
+        <div class="flex items-baseline gap-2 tabular-nums">
+          <span id="kpi-cpu-cores" class="text-3xl font-bold font-mono text-white">--</span>
+          <span class="text-xs text-gray-400">cores /</span>
+          <span id="kpi-cpu-logical" class="text-xl font-semibold font-mono text-cyan-400">--</span>
+          <span class="text-xs text-gray-400">threads</span>
+        </div>
+        <p class="text-xs text-gray-500 mt-2 truncate" id="kpi-cpu-name">--</p>
+      </div>
+
+      <!-- KPI: Physical RAM -->
+      <div class="sys-card rounded-2xl p-5 transition">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Physical RAM</span>
+          <span id="kpi-pram-pct" class="text-xs font-mono font-semibold text-emerald-400 tabular-nums">--% used</span>
+        </div>
+        <div class="flex items-baseline gap-1.5 tabular-nums">
+          <span id="kpi-pram-used" class="text-3xl font-bold font-mono text-white">--</span>
+          <span class="text-xs text-gray-400 font-mono">/ <span id="kpi-pram-total">--</span> GB</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-gray-800 overflow-hidden mt-3">
+          <div id="kpi-pram-bar" class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 bar-fill"
+            style="width: 0%;"></div>
+        </div>
+        <p class="text-xs text-gray-400 mt-2 tabular-nums">
+          <span id="kpi-pram-free" class="font-mono text-emerald-300">--</span> GB free
+        </p>
+      </div>
+
+      <!-- KPI: Virtual RAM -->
+      <div class="sys-card rounded-2xl p-5 transition">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Virtual RAM</span>
+          <span id="kpi-vram-pct" class="text-xs font-mono font-semibold text-indigo-400 tabular-nums">--% used</span>
+        </div>
+        <div class="flex items-baseline gap-1.5 tabular-nums">
+          <span id="kpi-vram-used" class="text-3xl font-bold font-mono text-white">--</span>
+          <span class="text-xs text-gray-400 font-mono">/ <span id="kpi-vram-total">--</span> GB</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-gray-800 overflow-hidden mt-3">
+          <div id="kpi-vram-bar" class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 bar-fill"
+            style="width: 0%;"></div>
+        </div>
+        <p class="text-xs text-gray-400 mt-2 tabular-nums">
+          <span id="kpi-vram-free" class="font-mono text-indigo-300">--</span> GB free
+        </p>
+      </div>
+
+      <!-- KPI: Drive C: Storage -->
+      <div class="sys-card rounded-2xl p-5 transition">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-gray-400">Drive <span
+              id="kpi-drive-label">C:</span> Storage</span>
+          <span id="kpi-drive-freepct" class="text-xs font-mono font-semibold text-cyan-400 tabular-nums">--%
+            free</span>
+        </div>
+        <div class="flex items-baseline gap-1.5 tabular-nums">
+          <span id="kpi-drive-free" class="text-3xl font-bold font-mono text-white">--</span>
+          <span class="text-xs text-gray-400 font-mono">GB free</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-gray-800 overflow-hidden mt-3">
+          <div id="kpi-drive-bar" class="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400 bar-fill"
+            style="width: 0%;"></div>
+        </div>
+        <p class="text-xs text-gray-400 mt-2 tabular-nums">
+          of <span id="kpi-drive-total" class="font-mono text-gray-200">--</span> GB total
+        </p>
+      </div>
+    </section>
+
+    <!-- 3. Detailed Sections -->
+    <main class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- Section A: Processor & Compute -->
+      <section class="sys-card rounded-2xl p-5 sm:p-6 transition">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2.5">
+            <div
+              class="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+              </svg>
+            </div>
+            <h2 class="text-base font-semibold text-white">Processor & Compute</h2>
+          </div>
+          <span
+            class="text-[11px] font-mono text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-2 py-0.5 rounded-full">4
+            fields</span>
+        </div>
+
+        <div class="rounded-xl bg-gray-950/70 border border-gray-800 p-3.5 mb-4">
+          <div class="text-[11px] text-gray-400 mb-1">Processor</div>
+          <div id="cpu-processor" class="text-sm font-mono font-medium text-white break-words">--</div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 mb-5 tabular-nums">
+          <div class="rounded-xl bg-gray-950/70 border border-gray-800 p-3">
+            <div class="text-[11px] text-gray-400">Max Clock</div>
+            <div class="text-base font-mono font-semibold text-cyan-300 mt-0.5"><span id="cpu-clock">--</span> <span
+                class="text-xs text-gray-500">MHz</span></div>
+          </div>
+          <div class="rounded-xl bg-gray-950/70 border border-gray-800 p-3">
+            <div class="text-[11px] text-gray-400">CpuCores</div>
+            <div id="cpu-cores" class="text-base font-mono font-semibold text-white mt-0.5">--</div>
+          </div>
+          <div class="rounded-xl bg-gray-950/70 border border-gray-800 p-3">
+            <div class="text-[11px] text-gray-400">Logical Proc.</div>
+            <div id="cpu-logical" class="text-base font-mono font-semibold text-emerald-300 mt-0.5">--</div>
+          </div>
+        </div>
+
+        <!-- Visual Core / Thread Allocation Grid -->
+        <div class="rounded-xl bg-gray-950/70 border border-gray-800 p-4">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-medium text-gray-300">Core & Thread Topology</span>
+            <span id="cpu-ratio" class="text-[11px] font-mono text-gray-400">--</span>
+          </div>
+          <div id="cpu-topology-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5"></div>
+        </div>
+      </section>
+
+      <!-- Section B: Memory (RAM) -->
+      <section class="sys-card rounded-2xl p-5 sm:p-6 transition">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2.5">
+            <div
+              class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M4 7v10c0 2 1 3 3 3h10c2 0 3-1 3-3V7c0-2-1-3-3-3H7C5 4 4 5 4 7zm0 5h16" />
+              </svg>
+            </div>
+            <h2 class="text-base font-semibold text-white">Memory (RAM)</h2>
+          </div>
+          <span
+            class="text-[11px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-full">4
+            fields</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Physical RAM Ring Gauge -->
+          <div class="rounded-xl bg-gray-950/70 border border-gray-800 p-4 flex flex-col items-center">
+            <div class="text-xs font-semibold text-gray-200 mb-3">Physical RAM</div>
+            <div class="relative w-32 h-32 mb-4">
+              <svg class="w-full h-full" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="48" fill="none" stroke="#1f2937" stroke-width="11" />
+                <circle id="ring-pram" class="ring-progress" cx="60" cy="60" r="48" fill="none" stroke="#10b981"
+                  stroke-width="11" stroke-linecap="round" stroke-dasharray="301.59" stroke-dashoffset="301.59" />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center tabular-nums">
+                <span id="ring-pram-pct" class="text-xl font-bold font-mono text-white">--%</span>
+                <span class="text-[10px] uppercase tracking-wider text-gray-400">Used</span>
+              </div>
+            </div>
+            <div class="w-full space-y-1.5 text-xs tabular-nums">
+              <div class="flex justify-between">
+                <span class="text-gray-400">PhysicalRamTotalGB</span>
+                <span id="det-pram-total" class="font-mono text-white">--</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-gray-400">Used (computed)</span>
+                <span id="det-pram-used" class="font-mono text-emerald-400">--</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-gray-400">PhysicalRamFreeGB</span>
+                <span id="det-pram-free" class="font-mono text-cyan-300">--</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Virtual RAM Ring Gauge -->
+          <div class="rounded-xl bg-gray-950/70 border border-gray-800 p-4 flex flex-col items-center">
+            <div class="text-xs font-semibold text-gray-200 mb-3">Virtual RAM</div>
+            <div class="relative w-32 h-32 mb-4">
+              <svg class="w-full h-full" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="48" fill="none" stroke="#1f2937" stroke-width="11" />
+                <circle id="ring-vram" class="ring-progress" cx="60" cy="60" r="48" fill="none" stroke="#6366f1"
+                  stroke-width="11" stroke-linecap="round" stroke-dasharray="301.59" stroke-dashoffset="301.59" />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center tabular-nums">
+                <span id="ring-vram-pct" class="text-xl font-bold font-mono text-white">--%</span>
+                <span class="text-[10px] uppercase tracking-wider text-gray-400">Used</span>
+              </div>
+            </div>
+            <div class="w-full space-y-1.5 text-xs tabular-nums">
+              <div class="flex justify-between">
+                <span class="text-gray-400">VirtualRamTotalGB</span>
+                <span id="det-vram-total" class="font-mono text-white">--</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-gray-400">Used (computed)</span>
+                <span id="det-vram-used" class="font-mono text-indigo-400">--</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-gray-400">VirtualRamFreeGB</span>
+                <span id="det-vram-free" class="font-mono text-cyan-300">--</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section C: Storage -->
+      <section class="sys-card rounded-2xl p-5 sm:p-6 transition lg:col-span-2">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2.5">
+            <div
+              class="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M4 7v10a2 2 0 002 2h12a2 2 0 002-2V7M4 7a2 2 0 012-2h12a2 2 0 012 2M4 7l2-2m14 2l-2-2m-4 10h2" />
+              </svg>
+            </div>
+            <h2 class="text-base font-semibold text-white">Storage</h2>
+          </div>
+          <span
+            class="text-[11px] font-mono text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-2 py-0.5 rounded-full">4
+            fields</span>
+        </div>
+
+        <div class="rounded-xl bg-gray-950/70 border border-gray-800 p-4 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2.5">
+              <span id="stor-drive"
+                class="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 font-mono text-sm font-bold text-cyan-300">C:</span>
+              <span class="text-sm font-medium text-gray-200">Local Volume Utilization</span>
+            </div>
+            <div class="text-xs font-mono text-gray-300 tabular-nums">
+              Used: <span id="stor-used-pct" class="text-indigo-300 font-semibold">--%</span>
+              <span class="text-gray-600 mx-1.5">|</span>
+              Free: <span id="stor-free-pct" class="text-emerald-300 font-semibold">--%</span>
+            </div>
+          </div>
+
+          <!-- Segmented Bar Chart -->
+          <div class="w-full h-5 rounded-lg bg-gray-800 overflow-hidden flex p-0.5 gap-0.5 mb-4">
+            <div id="stor-bar-used" class="h-full rounded-md bg-gradient-to-r from-indigo-500 to-cyan-500 bar-fill"
+              style="width: 0%;" title="Used Space"></div>
+            <div id="stor-bar-free" class="h-full rounded-md bg-gradient-to-r from-emerald-500 to-emerald-400 bar-fill"
+              style="width: 0%;" title="Free Space"></div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 tabular-nums">
+            <div class="rounded-lg bg-gray-900/90 border border-gray-800 p-3">
+              <div class="text-[11px] text-gray-400">Drive_C_Drive</div>
+              <div id="stor-field-drive" class="text-sm font-mono font-semibold text-white mt-0.5">--</div>
+            </div>
+            <div class="rounded-lg bg-gray-900/90 border border-gray-800 p-3">
+              <div class="text-[11px] text-gray-400">Drive_C_TotalGB</div>
+              <div id="stor-field-total" class="text-sm font-mono font-semibold text-white mt-0.5">--</div>
+            </div>
+            <div class="rounded-lg bg-gray-900/90 border border-gray-800 p-3">
+              <div class="text-[11px] text-gray-400">Used GB (computed)</div>
+              <div id="stor-field-used" class="text-sm font-mono font-semibold text-indigo-300 mt-0.5">--</div>
+            </div>
+            <div class="rounded-lg bg-gray-900/90 border border-gray-800 p-3">
+              <div class="text-[11px] text-gray-400">Drive_C_FreeGB</div>
+              <div id="stor-field-free" class="text-sm font-mono font-semibold text-emerald-300 mt-0.5">--</div>
+            </div>
+            <div class="rounded-lg bg-gray-900/90 border border-gray-800 p-3 col-span-2 sm:col-span-1">
+              <div class="text-[11px] text-gray-400">Drive_C_FreePct</div>
+              <div id="stor-field-freepct" class="text-sm font-mono font-semibold text-cyan-300 mt-0.5">--</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section D: Operating System -->
+      <section class="sys-card rounded-2xl p-5 sm:p-6 transition">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2.5">
+            <div
+              class="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <h2 class="text-base font-semibold text-white">Operating System</h2>
+          </div>
+          <span
+            class="text-[11px] font-mono text-indigo-300 bg-indigo-500/10 border border-indigo-500/25 px-2 py-0.5 rounded-full">6
+            fields</span>
+        </div>
+
+        <dl class="divide-y divide-gray-800/80 rounded-xl bg-gray-950/70 border border-gray-800 px-4">
+          <div class="py-3 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">OSName</dt>
+            <dd id="os-name" class="text-xs sm:text-sm font-mono font-medium text-white sm:text-right">--</dd>
+          </div>
+          <div class="py-3 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">OSVersion</dt>
+            <dd id="os-version" class="text-xs sm:text-sm font-mono font-medium text-cyan-300 sm:text-right">--</dd>
+          </div>
+          <div class="py-3 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">OSBuild</dt>
+            <dd id="os-build" class="text-xs sm:text-sm font-mono font-medium text-white sm:text-right">--</dd>
+          </div>
+          <div class="py-3 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">SystemType</dt>
+            <dd id="os-type" class="text-xs sm:text-sm font-mono font-medium text-white sm:text-right">--</dd>
+          </div>
+          <div class="py-3 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">ComputerName</dt>
+            <dd id="os-computer" class="text-xs sm:text-sm font-mono font-medium text-emerald-300 sm:text-right">--</dd>
+          </div>
+          <div class="py-3 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">CollectedAt</dt>
+            <dd id="os-collected" class="text-xs font-mono text-gray-300 break-all sm:text-right">--</dd>
+          </div>
+        </dl>
+      </section>
+
+      <!-- Section E: System & Motherboard / BIOS -->
+      <section class="sys-card rounded-2xl p-5 sm:p-6 transition">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2.5">
+            <div
+              class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+              </svg>
+            </div>
+            <h2 class="text-base font-semibold text-white">System & Motherboard / BIOS</h2>
+          </div>
+          <span
+            class="text-[11px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-full">7
+            fields</span>
+        </div>
+
+        <dl class="divide-y divide-gray-800/80 rounded-xl bg-gray-950/70 border border-gray-800 px-4">
+          <div class="py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">SystemManufacturer</dt>
+            <dd id="sys-mfg" class="text-xs sm:text-sm font-mono font-medium text-white sm:text-right">--</dd>
+          </div>
+          <div class="py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">SystemModel</dt>
+            <dd id="sys-model" class="text-xs sm:text-sm font-mono font-medium text-white sm:text-right">--</dd>
+          </div>
+          <div class="py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">BaseBoardManufacturer</dt>
+            <dd id="bb-mfg" class="text-xs sm:text-sm font-mono font-medium text-white sm:text-right">--</dd>
+          </div>
+          <div class="py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">BaseBoardProduct</dt>
+            <dd id="bb-product" class="text-xs sm:text-sm font-mono font-medium text-white sm:text-right">--</dd>
+          </div>
+          <div class="py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">BiosVersion</dt>
+            <dd id="bios-ver" class="text-xs sm:text-sm font-mono font-medium text-cyan-300 sm:text-right">--</dd>
+          </div>
+          <div class="py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">BiosDate</dt>
+            <dd id="bios-date" class="text-xs sm:text-sm font-mono font-medium text-white sm:text-right">--</dd>
+          </div>
+          <div class="py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt class="text-xs text-gray-400">BiosMode</dt>
+            <dd id="bios-mode" class="text-xs sm:text-sm font-mono font-medium text-emerald-300 sm:text-right">--</dd>
+          </div>
+        </dl>
+      </section>
+    </main>
+
+    <footer class="mt-8 pt-4 border-t border-gray-800/80 text-center text-xs text-gray-500">
+
+    </footer>
+  </div>
+
+  <script>
+    const DATA_URL = 'data/SystemSummary.json';
+    const RING_CIRCUMFERENCE = 2 * Math.PI * 48; // r = 48 -> 301.59
+
+    // Safe DOM helpers to prevent null property errors
+    function setText(id, value) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = value ?? '--';
+    }
+
+    function setTitle(id, value) {
+      const el = document.getElementById(id);
+      if (el) el.setAttribute('title', value ?? '');
+    }
+
+    function setWidth(id, pct) {
+      const el = document.getElementById(id);
+      if (el) el.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    }
+
+    function setRing(id, usedPct) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const clamped = Math.max(0, Math.min(100, usedPct));
+      el.style.strokeDashoffset = (RING_CIRCUMFERENCE * (1 - clamped / 100)).toFixed(2);
+    }
+
+    let toastTimer = null;
+    function showToast(message, dotColor = 'bg-cyan-400') {
+      const toast = document.getElementById('toast');
+      const dot = document.getElementById('toast-dot');
+      const msg = document.getElementById('toast-message');
+      if (!toast || !dot || !msg) return;
+      dot.className = `w-2 h-2 rounded-full ${dotColor}`;
+      msg.textContent = message;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 3000);
+    }
+
+    function setError(message) {
+      const banner = document.getElementById('error-banner');
+      const text = document.getElementById('error-banner-text');
+      if (!banner || !text) return;
+      if (!message) {
+        banner.classList.add('hidden');
+        text.textContent = '';
+      } else {
+        text.textContent = message;
+        banner.classList.remove('hidden');
+      }
+    }
+
+    function formatCollectedAt(isoStr) {
+      if (!isoStr) return '--';
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return isoStr;
+      return d.toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+    }
+
+    function renderCoreTopology(coresRaw, logicalRaw) {
+      const grid = document.getElementById('cpu-topology-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      const cores = parseInt(coresRaw, 10) || 0;
+      const logical = parseInt(logicalRaw, 10) || 0;
+
+      if (cores <= 0) {
+        setText('cpu-ratio', '--');
+        return;
+      }
+
+      const threadsPerCore = logical > 0 ? Math.max(1, Math.round(logical / cores)) : 1;
+      setText('cpu-ratio', `${cores}C / ${logical}T (${threadsPerCore}T per core)`);
+
+      for (let c = 0; c < cores; c++) {
+        const card = document.createElement('div');
+        card.className = 'rounded-lg bg-gray-900 border border-gray-800 p-2 flex flex-col gap-1.5';
+        let threadsHtml = '';
+        for (let t = 0; t < threadsPerCore; t++) {
+          threadsHtml += `<span class="h-1.5 flex-1 rounded-full ${t === 0 ? 'bg-cyan-400' : 'bg-indigo-400/80'}"></span>`;
+        }
+        card.innerHTML = `
+          <div class="text-[10px] font-mono text-gray-400">Core ${c}</div>
+          <div class="flex gap-1">${threadsHtml}</div>
+        `;
+        grid.appendChild(card);
+      }
+    }
+
+    function renderDashboard(data) {
+      // Header
+      setText('hdr-computer-name', data.ComputerName);
+      setText('hdr-os-badge', data.OSName);
+      setText('hdr-collected-at', formatCollectedAt(data.CollectedAt));
+      setTitle('hdr-collected-at', data.CollectedAt);
+
+      // CPU
+      setText('kpi-cpu-clock', data.CpuMaxClockMHz ? `${data.CpuMaxClockMHz} MHz` : '-- MHz');
+      setText('kpi-cpu-cores', data.CpuCores);
+      setText('kpi-cpu-logical', data.CpuLogicalProcessors);
+      setText('kpi-cpu-name', data.Processor);
+
+      setText('cpu-processor', data.Processor);
+      setText('cpu-clock', data.CpuMaxClockMHz);
+      setText('cpu-cores', data.CpuCores);
+      setText('cpu-logical', data.CpuLogicalProcessors);
+      renderCoreTopology(data.CpuCores, data.CpuLogicalProcessors);
+
+      // Physical RAM
+      const pTotal = Number(data.PhysicalRamTotalGB) || 0;
+      const pFree = Number(data.PhysicalRamFreeGB) || 0;
+      const pUsed = Math.max(0, pTotal - pFree);
+      const pPct = pTotal > 0 ? (pUsed / pTotal) * 100 : 0;
+
+      setText('kpi-pram-pct', `${pPct.toFixed(1)}% used`);
+      setText('kpi-pram-used', pUsed.toFixed(2));
+      setText('kpi-pram-total', pTotal.toFixed(2));
+      setText('kpi-pram-free', pFree.toFixed(2));
+      setWidth('kpi-pram-bar', pPct);
+
+      setRing('ring-pram', pPct);
+      setText('ring-pram-pct', `${pPct.toFixed(1)}%`);
+      setText('det-pram-total', `${pTotal.toFixed(2)} GB`);
+      setText('det-pram-used', `${pUsed.toFixed(2)} GB`);
+      setText('det-pram-free', `${pFree.toFixed(2)} GB`);
+
+      // Virtual RAM
+      const vTotal = Number(data.VirtualRamTotalGB) || 0;
+      const vFree = Number(data.VirtualRamFreeGB) || 0;
+      const vUsed = Math.max(0, vTotal - vFree);
+      const vPct = vTotal > 0 ? (vUsed / vTotal) * 100 : 0;
+
+      setText('kpi-vram-pct', `${vPct.toFixed(1)}% used`);
+      setText('kpi-vram-used', vUsed.toFixed(2));
+      setText('kpi-vram-total', vTotal.toFixed(2));
+      setText('kpi-vram-free', vFree.toFixed(2));
+      setWidth('kpi-vram-bar', vPct);
+
+      setRing('ring-vram', vPct);
+      setText('ring-vram-pct', `${vPct.toFixed(1)}%`);
+      setText('det-vram-total', `${vTotal.toFixed(2)} GB`);
+      setText('det-vram-used', `${vUsed.toFixed(2)} GB`);
+      setText('det-vram-free', `${vFree.toFixed(2)} GB`);
+
+      // Storage (Drive C:)
+      const dLabel = data.Drive_C_Drive || 'C:';
+      const dTotal = Number(data.Drive_C_TotalGB) || 0;
+      const dFree = Number(data.Drive_C_FreeGB) || 0;
+      const dUsed = Math.max(0, dTotal - dFree);
+      const dFreePct = data.Drive_C_FreePct !== undefined
+        ? Number(data.Drive_C_FreePct)
+        : (dTotal > 0 ? (dFree / dTotal) * 100 : 0);
+      const dUsedPct = Math.max(0, 100 - dFreePct);
+
+      setText('kpi-drive-label', dLabel);
+      setText('kpi-drive-freepct', `${dFreePct.toFixed(1)}% free`);
+      setText('kpi-drive-free', dFree.toFixed(2));
+      setText('kpi-drive-total', dTotal.toFixed(2));
+      setWidth('kpi-drive-bar', dFreePct);
+
+      setText('stor-drive', dLabel);
+      setText('stor-used-pct', `${dUsedPct.toFixed(1)}%`);
+      setText('stor-free-pct', `${dFreePct.toFixed(1)}%`);
+      setWidth('stor-bar-used', dUsedPct);
+      setWidth('stor-bar-free', dFreePct);
+
+      setText('stor-field-drive', dLabel);
+      setText('stor-field-total', `${dTotal.toFixed(2)} GB`);
+      setText('stor-field-used', `${dUsed.toFixed(2)} GB`);
+      setText('stor-field-free', `${dFree.toFixed(2)} GB`);
+      setText('stor-field-freepct', `${dFreePct.toFixed(1)}%`);
+
+      // Operating System
+      setText('os-name', data.OSName);
+      setText('os-version', data.OSVersion);
+      setText('os-build', data.OSBuild);
+      setText('os-type', data.SystemType);
+      setText('os-computer', data.ComputerName);
+      setText('os-collected', data.CollectedAt);
+
+      // System & Motherboard / BIOS
+      setText('sys-mfg', data.SystemManufacturer);
+      setText('sys-model', data.SystemModel);
+      setText('bb-mfg', data.BaseBoardManufacturer);
+      setText('bb-product', data.BaseBoardProduct);
+      setText('bios-ver', data.BiosVersion);
+      setText('bios-date', data.BiosDate);
+      setText('bios-mode', data.BiosMode);
+    }
+
+    async function fetchSystemDetails() {
+      const btn = document.getElementById('btn-fetch-details');
+      const icon = document.getElementById('btn-icon');
+      const label = document.getElementById('btn-label');
+
+      setError('');
+      btn.disabled = true;
+      icon.classList.add('animate-spin');
+      label.textContent = 'Loading...';
+
+      try {
+        const response = await fetch(DATA_URL, { cache: 'no-store' });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} ${response.statusText}`);
+        }
+
+        // Read as text and strip optional UTF-8 BOM from PowerShell exports
+        const rawText = await response.text();
+        const cleaned = rawText.replace(/^\uFEFF/, '').trim();
+        const data = JSON.parse(cleaned);
+
+        renderDashboard(data);
+        showToast(`Loaded ${data.ComputerName || 'system'} snapshot`, 'bg-emerald-400');
+      } catch (err) {
+        setError(`Failed to load ${DATA_URL}: ${err.message}`);
+        showToast('Failed to fetch SystemSummary.json', 'bg-rose-400');
+      } finally {
+        btn.disabled = false;
+        icon.classList.remove('animate-spin');
+        label.textContent = 'Get Computer Details';
+      }
+    }
+
+    document.getElementById('btn-fetch-details').addEventListener('click', () => setTimeout(fetchSystemDetails, 5000));
+  </script>
+</body>
+
+</html>
