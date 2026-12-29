@@ -1,0 +1,12 @@
+Windows Registry Editor Version 5.00
+
+[HKEY_CLASSES_ROOT\controlpc]
+@="URL:Reboot PC Protocol"
+"URL Protocol"=""
+
+[HKEY_CLASSES_ROOT\controlpc\shell]
+
+[HKEY_CLASSES_ROOT\controlpc\shell\open]
+
+[HKEY_CLASSES_ROOT\controlpc\shell\open\command]
+@="\"C:\\Scripts\\controlPC.bat\" \"%1\""
