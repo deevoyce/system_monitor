@@ -1,1 +1,0 @@
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Scripts\getSystemInfos.ps1"
